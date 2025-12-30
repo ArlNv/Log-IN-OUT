@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Daftar Akun - Sistem RBAC</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Daftar Akun Baru</h1>
+
+        <div id="registration-step">
+            <form id="register-form">
+                <input type="text" id="reg-name" placeholder="Nama Lengkap" required>
+                <input type="email" id="reg-email" placeholder="Email" required>
+                <input type="password" id="reg-password" placeholder="Kata Sandi (min 6)" required>
+                <button type="submit">Daftar & Kirim Email Verifikasi</button>
+                <p id="reg-message" class="message"></p>
+            </form>
+        </div>
+
+        <div class="link-separator">
+            Sudah punya akun? <a href="index.html">Login Sekarang</a>
+        </div>
+    </div>
+    
+    <script type="module">
+    
+    
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+        import { 
+            getAuth, 
+            createUserWithEmailAndPassword, 
+            sendEmailVerification, 
+            signOut 
+        } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            setDoc, 
+            serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBiI5I0txwtwAfkkmcT90_yp8oN5uCUw-0",
+            authDomain: "loginmenu-6ef30.firebaseapp.com",
+            projectId: "loginmenu-6ef30",
+            storageBucket: "loginmenu-6ef30.firebasestorage.app",
+            messagingSenderId: "166030128214",
+            appId: "1:166030128214:web:b3ecc2c1de2142dbb077f7",
+            measurementId: "G-5E9HV9LV8E"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const regMessage = document.getElementById('reg-message');
+
+        document.getElementById('register-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('reg-email').value;
+            const password = document.getElementById('reg-password').value;
+            const name = document.getElementById('reg-name').value;
+            
+            regMessage.textContent = 'Sedang mendaftarkan...';
+            regMessage.className = 'message';
+
+            try {
+
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                const user = userCredential.user;
+
+                await sendEmailVerification(user);
+                console.log("Email verifikasi terkirim!");
+
+                let userRole = (email === 'admin@contoh.com') ? 'admin' : 'user';
+                const userDocRef = doc(db, "users", user.uid);
+                await setDoc(userDocRef, {
+                    userId: user.uid,
+                    email: user.email,
+                    name: name,
+                    role: userRole,
+                    createdAt: serverTimestamp()
+                });
+
+                await signOut(auth);
+
+                regMessage.textContent = '✅ Berhasil! Silakan CEK EMAIL Anda untuk verifikasi, lalu login kembali.';
+                regMessage.className = 'message success';
+            
+                document.getElementById('register-form').reset();
+
+                setTimeout(() => {
+                    window.location.href = 'index.html';
+                }, 3500);
+
+        } catch (error) {
+            console.error("Error Detail:", error.code);
+    
+            if (error.code === 'auth/email-already-in-use') {
+            regMessage.textContent = "❌ Email sudah terdaftar. Silakan login atau gunakan email lain.";
+            } else if (error.code === 'auth/internal-error') {
+            regMessage.textContent = "❌ Error Internal: Pastikan menggunakan Live Server atau cek Authorized Domains di Firebase.";
+            } else {
+            regMessage.textContent = `❌ Error: ${error.message}`;
+            }
+            regMessage.className = 'message error';
+}
+        });
+    </script>
+</body>
+</html>

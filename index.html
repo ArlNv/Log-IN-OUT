@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LOGIN - RBAC System</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div id="auth-forms">
+            <h1>Masuk ke Akun</h1>
+            <form id="login-form">
+                <input type="email" id="login-email" placeholder="Email" required>
+                <input type="password" id="login-password" placeholder="Kata Sandi" required>
+                <button type="submit">Login</button>
+                <p id="login-message" class="message"></p>
+            </form>
+            <div class="link-separator">
+                Belum punya akun? <a href="register.html">Daftar di sini</a>
+            </div>
+        </div>
+
+        <div id="logged-in-container" style="display:none;">
+            <div class="header-user">
+                <span id="user-status">Memuat status...</span>
+                <button id="logout-btn" class="btn-small">Logout</button>
+            </div>
+
+            <hr>
+
+            <div id="admin-dashboard" style="display:none;">
+                <div class="card admin-card">
+                    <h2>🛠️ Panel Kontrol Admin</h2>
+                    <p>Ubah informasi jet tempur yang tampil di beranda user:</p>
+                    <textarea id="admin-input-text" rows="5" placeholder="Tuliskan deskripsi jet tempur di sini..."></textarea>
+                    <button id="update-content-btn" class="btn-update">Update Beranda User</button>
+                    <p id="admin-msg"></p>
+                </div>
+            </div>
+
+            <div id="user-dashboard" style="display:none;">
+                <div class="jet-container">
+                    <h1 id="jet-title">Jet Fighter Intelligence</h1>
+                    <div class="jet-card">
+                        <div class="jet-badge">Live Updates</div>
+                        <p id="jet-description">Memuat informasi terbaru dari pusat data...</p>
+                    </div>
+                    
+                    <div class="jet-stats">
+                        <div class="stat-box">🚀 <b>Top Speed:</b> Mach 2.0+</div>
+                        <div class="stat-box">🛡️ <b>Stealth:</b> Active</div>
+                        <div class="stat-box">🎯 <b>Systems:</b> AI Integrated</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBiI5I0txwtwAfkkmcT90_yp8oN5uCUw-0",
+            authDomain: "loginmenu-6ef30.firebaseapp.com",
+            projectId: "loginmenu-6ef30",
+            storageBucket: "loginmenu-6ef30.firebasestorage.app",
+            messagingSenderId: "166030128214",
+            appId: "1:166030128214:web:b3ecc2c1de2142dbb077f7"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const authForms = document.getElementById('auth-forms');
+        const loggedInContainer = document.getElementById('logged-in-container');
+        const adminDash = document.getElementById('admin-dashboard');
+        const userDash = document.getElementById('user-dashboard');
+        const loginMessage = document.getElementById('login-message');
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (error) {
+                loginMessage.textContent = "❌ Email atau password salah.";
+                loginMessage.className = "message error";
+            }
+        });
+        
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                await user.reload();
+                if (!user.emailVerified) {
+                    document.getElementById('user-status').innerHTML = "⚠️ Email belum diverifikasi! <button onclick='location.reload()'>Cek Status</button>";
+                    authForms.style.display = 'none';
+                    loggedInContainer.style.display = 'block';
+                    return;
+                }
+
+                const docRef = doc(db, "users", user.uid);
+                const snap = await getDoc(docRef);
+
+                if (snap.exists()) {
+                    const userData = snap.data();
+                    const role = userData.role;
+
+                    authForms.style.display = 'none';
+                    loggedInContainer.style.display = 'block';
+                    document.getElementById('user-status').textContent = `Halo, ${userData.name} (${role})`;
+
+                    if (role === 'admin') {
+                        adminDash.style.display = 'block';
+                        userDash.style.display = 'block';
+                        setupAdminLogic();
+                    } else {
+                        userDash.style.display = 'block';
+                    }
+                    
+                    listenToContentUpdates(role);
+                }
+            } else {
+                authForms.style.display = 'block';
+                loggedInContainer.style.display = 'none';
+            }
+        });
+
+        function setupAdminLogic() {
+            const btn = document.getElementById('update-content-btn');
+            const input = document.getElementById('admin-input-text');
+            btn.onclick = async () => {
+                const contentRef = doc(db, "settings", "jet_display");
+                try {
+                    await setDoc(contentRef, {
+                        text: input.value,
+                        lastUpdated: serverTimestamp()
+                    }, { merge: true });
+                    document.getElementById('admin-msg').textContent = "✅ Beranda berhasil diupdate!";
+                } catch (e) {
+                    alert("Gagal update: " + e.message);
+                }
+            };
+        }
+
+        function listenToContentUpdates(role) {
+            const contentRef = doc(db, "settings", "jet_display");
+            onSnapshot(contentRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    document.getElementById('jet-description').textContent = data.text;
+                    if (role === 'admin') {
+                        document.getElementById('admin-input-text').value = data.text;
+                    }
+                }
+            });
+        }
+
+        document.getElementById('logout-btn').onclick = () => signOut(auth);
+    </script>
+</body>
+</html>
